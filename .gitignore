@@ -1,0 +1,15 @@
+# збирання і запуск
+build/
+logs/
+results/
+
+# налаштування Obsidian у кожного свої
+obsidian/.obsidian/
+obsidian/.trash/
+
+# IDE / ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
