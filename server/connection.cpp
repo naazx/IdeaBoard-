@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -227,23 +226,25 @@ void serve_connection(ServerContext& ctx, const std::shared_ptr<Connection>& con
             break;
         }
 
+        // bool-версія parse_request зберігає request_id, якщо його вдалося розібрати:
+        // тоді помилка йде з ID клієнта, а RES;0 — лише коли ID розібрати неможливо (README §5.2).
         proto::Err perr = proto::Err::BAD_REQUEST;
-        std::optional<proto::Request> req = proto::parse_request(line, perr);
-        if (!req) {
-            conn->send_line(proto::make_err(0, perr));
-            journal::log(conn->client_id.empty() ? "-" : conn->client_id, "REQ:0", "?",
+        proto::Request req;
+        if (!proto::parse_request(line, req, perr)) {
+            conn->send_line(proto::make_err(req.id, perr));
+            journal::log(conn->client_id.empty() ? "-" : conn->client_id, "REQ:" + std::to_string(req.id), "?",
                          std::string("ERR:") + proto::to_string(perr));
             continue;
         }
 
         std::vector<board::Transition> fired;
         bool kick_timer = false;
-        Outcome o = handle_request(ctx, conn, s, *req, fired, kick_timer);
+        Outcome o = handle_request(ctx, conn, s, req, fired, kick_timer);
 
         // Спершу відповідь цьому клієнту, потім події всім (mutex дошки вже відпущено).
         bool sent = conn->send_line(o.line);
-        journal::log(conn->client_id.empty() ? req->client : conn->client_id, "REQ:" + std::to_string(req->id),
-                     req->op, o.journal_result);
+        journal::log(conn->client_id.empty() ? req.client : conn->client_id, "REQ:" + std::to_string(req.id),
+                     req.op, o.journal_result);
         broadcast_transitions(ctx, fired);
         if ((kick_timer || !fired.empty()) && ctx.timer) ctx.timer->notify();
 
