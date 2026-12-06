@@ -92,8 +92,7 @@ private:
 
     mutable std::mutex mtx_;
     Phase phase_ = Phase::IDLE;
-    int ideas_ms_ = 0;
-    int vote_ms_ = 0;
+    int vote_ms_ = 0;   // тривалість VOTING для EVT;PHASE;VOTING;<vote_ms>
     TimePoint ideas_deadline_{};
     TimePoint vote_deadline_{};
 

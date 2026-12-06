@@ -121,7 +121,9 @@ static void validation() {
     EXPECT_ERR(b.start({"abc", "20000"}, at(0), f), BAD_REQUEST);
     EXPECT_ERR(b.list({"x"}, at(0), f), BAD_REQUEST);
     CHECK(f.empty());
-    EXPECT_OK(b.start({"5000", "60000"}, at(0), f), "STARTED;5000;60000");
+    // Ведучі нулі приймаються, але у відповіді — нормалізоване число (як і в EVT).
+    EXPECT_OK(b.start({"05000", "60000"}, at(0), f), "STARTED;5000;60000");
+    CHECK(f.size() == 1 && f[0].duration_ms == 5000);
 
     std::string cyr80;
     for (int i = 0; i < 80; ++i) cyr80 += "ї";   // 80 символів, 160 байт
@@ -129,12 +131,27 @@ static void validation() {
     EXPECT_ERR(b.add("A", {"I2", cyr80 + "ї"}, at(2), f), BAD_REQUEST);
     EXPECT_ERR(b.add("A", {"I2", std::string(81, 'a')}, at(2), f), BAD_REQUEST);
     EXPECT_ERR(b.add("A", {"I2", "a|b"}, at(2), f), BAD_REQUEST);
+    // Зламаний UTF-8 → BAD_REQUEST (інакше 400 байтів продовження рахувались би як 0 символів).
+    EXPECT_ERR(b.add("A", {"I2", "a" + std::string(400, '\x80')}, at(2), f), BAD_REQUEST);
+    EXPECT_ERR(b.add("A", {"I2", std::string("\x80")}, at(2), f), BAD_REQUEST);         // продовження без початку
+    EXPECT_ERR(b.add("A", {"I2", std::string("ab\xD0")}, at(2), f), BAD_REQUEST);       // обрізаний символ
+    EXPECT_ERR(b.add("A", {"I2", std::string("\xC0\xAF")}, at(2), f), BAD_REQUEST);     // overlong '/'
+    EXPECT_ERR(b.add("A", {"I2", std::string("\xE0\x80\xAF")}, at(2), f), BAD_REQUEST); // overlong (3 байти)
+    EXPECT_ERR(b.add("A", {"I2", std::string("\xED\xA0\x80")}, at(2), f), BAD_REQUEST); // сурогат U+D800
+    EXPECT_ERR(b.add("A", {"I2", std::string("\xF4\x90\x80\x80")}, at(2), f), BAD_REQUEST); // > U+10FFFF
+    EXPECT_ERR(b.add("A", {"I2", std::string("\xFF")}, at(2), f), BAD_REQUEST);
+    // Коректні 3- і 4-байтові символи проходять.
+    EXPECT_OK(b.add("A", {"I_e", "€ і 😀"}, at(2), f), "ADDED;I_e");
+    std::string emoji80;
+    for (int i = 0; i < 80; ++i) emoji80 += "😀";   // 80 символів по 4 байти
+    EXPECT_OK(b.add("A", {"I_m", emoji80}, at(2), f), "ADDED;I_m");
     EXPECT_ERR(b.add("A", {"I2", ""}, at(2), f), BAD_REQUEST);
     EXPECT_ERR(b.add("A", {"I-2", "ok"}, at(2), f), BAD_REQUEST);
     EXPECT_ERR(b.add("A", {std::string(17, 'X'), "ok"}, at(2), f), BAD_REQUEST);
     EXPECT_ERR(b.add("A", {"I2"}, at(2), f), BAD_REQUEST);
 
-    for (int i = 2; i <= 20; ++i) EXPECT_OK(b.add("B", {"I" + std::to_string(i), "t"}, at(3), f), "ADDED;I" + std::to_string(i));
+    // Уже є I1, I_e, I_m; ще 17 → рівно 20 ідей.
+    for (int i = 2; i <= 18; ++i) EXPECT_OK(b.add("B", {"I" + std::to_string(i), "t"}, at(3), f), "ADDED;I" + std::to_string(i));
     EXPECT_ERR(b.add("B", {"I21", "t"}, at(4), f), BUSY);
 }
 
