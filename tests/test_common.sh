@@ -136,6 +136,15 @@ test_expect_hello() {
     test_wait_line "$label.stdout" "^< RES;1;OK;HELLO;$id;$server_pid;IDLE$"
 }
 
+test_tally_pid() {
+    local pid
+    pid=$(ps --ppid "$server_pid" -o pid=,comm= | awk '$2 == "tally" { print $1 }') || return 1
+    if [[ ! $pid =~ ^[1-9][0-9]*$ ]]; then
+        return 1
+    fi
+    printf '%s\n' "$pid"
+}
+
 test_quit_client() {
     local label=$1 input_fd=$2 job=$3 status=0
     printf 'QUIT\n' >&"$input_fd"

@@ -11,8 +11,7 @@ for id in A B C; do
     test_expect_hello "$id" "$id"
 done
 
-tally_pid=$(ps --ppid "$server_pid" -o pid=,comm= | awk '$2 == "tally" { print $1 }')
-if [[ ! $tally_pid =~ ^[1-9][0-9]*$ ]]; then
+if ! tally_pid=$(test_tally_pid); then
     printf 'T1: could not identify one tally child for server PID %s\n' "$server_pid" >&2
     exit 1
 fi
