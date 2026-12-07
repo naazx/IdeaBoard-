@@ -51,3 +51,21 @@ add_executable(board_selftest server/board.cpp server/board_selftest.cpp)
 target_include_directories(board_selftest PRIVATE ${CMAKE_SOURCE_DIR})
 set_target_properties(board_selftest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 add_test(NAME board_selftest COMMAND board_selftest)
+
+# Самотести Іллі (common/selftest/ не потрапляє в GLOB common/*.cpp — так і має бути).
+add_executable(protocol_selftest common/protocol.cpp common/selftest/protocol_selftest.cpp)
+target_include_directories(protocol_selftest PRIVATE ${CMAKE_SOURCE_DIR})
+set_target_properties(protocol_selftest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME protocol_selftest COMMAND protocol_selftest)
+
+add_executable(net_selftest common/net.cpp common/selftest/net_selftest.cpp)
+target_include_directories(net_selftest PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(net_selftest PRIVATE Threads::Threads)
+set_target_properties(net_selftest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME net_selftest COMMAND net_selftest)
+
+# Самотест розбору команд клієнта (client/*_selftest.cpp не потрапляє в ціль client).
+add_executable(command_selftest client/command.cpp client/command_selftest.cpp)
+target_include_directories(command_selftest PRIVATE ${CMAKE_SOURCE_DIR})
+set_target_properties(command_selftest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+add_test(NAME command_selftest COMMAND command_selftest)
