@@ -199,7 +199,10 @@ Outcome handle_request(ServerContext& ctx, const std::shared_ptr<Connection>& co
     if (!ctx.helper.alive()) return err(id, proto::Err::HELPER_ERROR);
     HelperLink::Reply hr = ctx.helper.call("PROBE", {req.args[0]}, kProbeTimeoutMs);
     if (!hr.ok || hr.data.empty() || hr.data[0] != req.args[0]) return err(id, proto::Err::HELPER_ERROR);
-    return ok(id, {"PROBE", req.args[0]});
+    Outcome o = ok(id, {"PROBE", req.args[0]});
+    // Токен у журналі: T1 звіряє його з журналом tally (README §12).
+    o.journal_result = "OK:" + req.args[0];
+    return o;
 }
 
 }  // namespace
