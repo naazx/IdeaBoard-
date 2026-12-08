@@ -4,10 +4,16 @@
 
 #include <sys/types.h>
 
+#include <chrono>
+#include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
+
+#include "common/net.hpp"
 
 class HelperLink {
 public:
@@ -16,11 +22,28 @@ public:
         std::vector<std::string> data;   // поля після OK
         std::string err;                 // код помилки tally або "HELPER_ERROR"
     };
+
+    ~HelperLink();
     bool  start(const std::string& tally_path, const std::vector<std::string>& args); // pipe2+fork+exec+PING
     Reply call(std::string_view op, const std::vector<std::string>& args, int timeout_ms);
     bool  alive() const;
     pid_t pid() const;
     void  stop();                        // END, закрити кінці, waitpid; можна викликати повторно
 
-    // Приватні поля — на розсуд Арсена (дескриптори, pid, seq, mutex, LineReader).
+private:
+    using Deadline = std::chrono::steady_clock::time_point;
+
+    Reply call_locked(std::string_view op, const std::vector<std::string>& args, Deadline deadline);
+    Reply fail_locked(std::string_view ref, std::string_view op, std::string_view reason);
+    void close_link_locked();
+    static void reap_child(pid_t& pid, int options);
+    static void finish_child(pid_t& pid, Deadline deadline);
+
+    mutable std::mutex mutex_;
+    pid_t child_pid_ = -1;
+    int command_fd_ = -1;
+    int ack_fd_ = -1;
+    std::uint64_t sequence_ = 0;
+    std::optional<net::LineReader> ack_reader_;
+    std::thread failed_child_;
 };
