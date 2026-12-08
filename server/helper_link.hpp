@@ -4,6 +4,7 @@
 
 #include <sys/types.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -35,15 +36,19 @@ private:
 
     Reply call_locked(std::string_view op, const std::vector<std::string>& args, Deadline deadline);
     Reply fail_locked(std::string_view ref, std::string_view op, std::string_view reason);
+    void end_locked(Deadline deadline);
     void close_link_locked();
-    static void reap_child(pid_t& pid, int options);
-    static void finish_child(pid_t& pid, Deadline deadline);
+    void finish_failed_child_locked(Deadline deadline);
+    static void reap_child(pid_t& pid, int options) noexcept;
+    static void finish_child(pid_t& pid, Deadline deadline) noexcept;
 
-    mutable std::mutex mutex_;
+    mutable std::timed_mutex mutex_;
+    std::atomic<bool> alive_{false};
     pid_t child_pid_ = -1;
     int command_fd_ = -1;
     int ack_fd_ = -1;
     std::uint64_t sequence_ = 0;
     std::optional<net::LineReader> ack_reader_;
+    pid_t failed_child_pid_ = -1;  // Належить фоновому потоку до join().
     std::thread failed_child_;
 };

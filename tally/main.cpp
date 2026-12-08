@@ -23,6 +23,8 @@
 
 namespace {
 
+constexpr std::size_t kMaxFrameSize = 4096;  // README §6.2, разом із LF.
+
 struct Options {
     std::filesystem::path results_dir;
     std::filesystem::path logs_dir;
@@ -122,7 +124,9 @@ void write_ranking_file(const std::filesystem::path& destination, std::string_vi
         error = errno;
     }
 
-    (void)unlink(temp_path.c_str());
+    if (unlink(temp_path.c_str()) < 0 && errno != ENOENT) {
+        std::perror("tally: could not remove temporary ranking file");
+    }
     throw std::system_error(error, std::generic_category(), "write ranking.csv");
 }
 
@@ -153,6 +157,7 @@ Reply finish_tally(const std::string& sequence, const TallyData& data, const std
     if (!csv) throw std::runtime_error("could not format ranking.csv");
 
     Reply reply{proto::make_line({"ACK", sequence, "OK", std::to_string(data.votes.size()), scores, top3})};
+    if (reply.line.size() > kMaxFrameSize) throw std::runtime_error("TALLY ACK exceeds 4096 bytes");
     write_ranking_file(results_dir / "ranking.csv", csv.str());
     return reply;
 }
@@ -202,8 +207,7 @@ Reply handle_command(const std::vector<std::string>& fields, TallyData& data,
 }
 
 int run_tally(const std::filesystem::path& results_dir) {
-    // README §6.2: ліміт кадру разом із LF.
-    net::LineReader reader(STDIN_FILENO, 4096);
+    net::LineReader reader(STDIN_FILENO, kMaxFrameSize);
     std::uint64_t last_sequence = 0;
     std::string line;
     TallyData data;
