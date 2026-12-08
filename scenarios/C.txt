@@ -1,0 +1,7 @@
+@wait PHASE IDEAS
+ADD I4 Нагадування
+@wait PHASE VOTING
+VOTE I3
+VOTE I4
+VOTE I3
+@wait RESULT_READY

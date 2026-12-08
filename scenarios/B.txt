@@ -1,0 +1,8 @@
+@wait PHASE IDEAS
+ADD I2 Пошук ідей
+ADD I3 Чернетки
+@wait PHASE VOTING
+VOTE I2
+VOTE I3
+VOTE I4
+@wait RESULT_READY
