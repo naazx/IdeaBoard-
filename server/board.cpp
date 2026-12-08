@@ -30,22 +30,53 @@ bool valid_idea_id(const std::string& s) {
     return true;
 }
 
-// Кількість символів UTF-8: рахуємо всі байти, крім байтів продовження 10xxxxxx.
-std::size_t utf8_length(const std::string& s) {
-    std::size_t n = 0;
-    for (unsigned char c : s) {
-        if ((c & 0xC0) != 0x80) ++n;
+// Перевіряє, що s — коректний UTF-8, і рахує символи. false — зламана послідовність
+// (зайвий байт продовження, обрізаний символ, overlong-кодування, сурогати, > U+10FFFF).
+// Без цієї перевірки 'a' + 400 байтів 0x80 рахувались би як 1 символ і обходили ліміт 80.
+bool utf8_length(const std::string& s, std::size_t& chars) {
+    chars = 0;
+    std::size_t i = 0;
+    const std::size_t n = s.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        std::size_t len = 0;
+        unsigned char lo = 0x80, hi = 0xBF;   // допустимі межі ДРУГОГО байта
+        if (c <= 0x7F) {
+            len = 1;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            len = 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            len = 3;
+            if (c == 0xE0) lo = 0xA0;   // overlong
+            if (c == 0xED) hi = 0x9F;   // сурогати U+D800…U+DFFF
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            len = 4;
+            if (c == 0xF0) lo = 0x90;   // overlong
+            if (c == 0xF4) hi = 0x8F;   // > U+10FFFF
+        } else {
+            return false;   // 0x80…0xC1 або 0xF5…0xFF не можуть починати символ
+        }
+        if (i + len > n) return false;   // обрізаний символ
+        for (std::size_t k = 1; k < len; ++k) {
+            unsigned char b = static_cast<unsigned char>(s[i + k]);
+            unsigned char min = (k == 1) ? lo : 0x80;
+            unsigned char max = (k == 1) ? hi : 0xBF;
+            if (b < min || b > max) return false;
+        }
+        i += len;
+        ++chars;
     }
-    return n;
+    return true;
 }
 
-// text: 1…80 символів, без ';', '|', '\r', '\n'.
+// text: 1…80 символів коректного UTF-8, без ';', '|', '\r', '\n'.
 bool valid_text(const std::string& s) {
     if (s.empty()) return false;
     for (char c : s) {
         if (c == ';' || c == '|' || c == '\r' || c == '\n') return false;
     }
-    return utf8_length(s) <= kMaxTextChars;
+    std::size_t chars = 0;
+    return utf8_length(s, chars) && chars <= kMaxTextChars;
 }
 
 Reply fail(Error e) { return Reply{e, {}}; }
@@ -122,13 +153,13 @@ Reply Board::start(const std::vector<std::string>& args, TimePoint now, std::vec
     if (phase_ != Phase::IDLE) return fail(Error::BAD_STATE);
 
     phase_ = Phase::IDEAS;
-    ideas_ms_ = ideas_ms;
     vote_ms_ = vote_ms;
     // Дедлайни рахуються від одного моменту START, тому похибка не накопичується.
     ideas_deadline_ = now + std::chrono::milliseconds(ideas_ms);
     vote_deadline_ = ideas_deadline_ + std::chrono::milliseconds(vote_ms);
     fired.push_back({Phase::IDEAS, ideas_ms});
-    return Reply{Error::NONE, {"STARTED", args[0], args[1]}};
+    // Числа, а не сирі аргументи: на "START 05000 …" відповідь STARTED;5000, як і в EVT;PHASE;IDEAS;5000.
+    return Reply{Error::NONE, {"STARTED", std::to_string(ideas_ms), std::to_string(vote_ms)}};
 }
 
 // ADD idea_id text — лише в IDEAS.

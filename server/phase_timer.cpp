@@ -24,12 +24,15 @@ void PhaseTimer::notify() {
 }
 
 void PhaseTimer::stop() {
+    // Потік забираємо з th_ під m_: якщо stop() викличуть двічі одночасно, join зробить лише один.
+    std::thread t;
     {
         std::lock_guard<std::mutex> lk(m_);
         stop_ = true;
+        if (th_.joinable() && th_.get_id() != std::this_thread::get_id()) t = std::move(th_);
     }
     cv_.notify_one();
-    if (th_.joinable() && th_.get_id() != std::this_thread::get_id()) th_.join();
+    if (t.joinable()) t.join();
 }
 
 void PhaseTimer::loop() {
